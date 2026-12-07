@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>KVR English Medium High School - Feedback Kiosk</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body {
+      height: 100vh; display: flex; flex-direction: column;
+      justify-content: center; align-items: center;
+      background: linear-gradient(135deg, #f0f4f8, #d9e2ec);
+      text-align: center; user-select: none; overflow: hidden;
+      color: #2563eb; /* Default colorful font instead of black */
+    }
+    .card {
+      background: #ffffff; padding: 30px 45px; border-radius: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.1); max-width: 650px; width: 92%;
+    }
+    .school-header {
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid #fee2e2;
+    }
+    .school-name {
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: #ef4444; /* Light Red */
+      letter-spacing: 0.5px;
+      line-height: 1.25;
+    }
+    .school-address {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #f87171; /* Softer Light Red */
+      margin-top: 4px;
+      letter-spacing: 0.5px;
+    }
+    h1 { font-size: 1.65rem; color: #1d4ed8; margin-bottom: 6px; }
+    p { font-size: 1.05rem; color: #7c3aed; margin-bottom: 20px; font-weight: 500; }
+    
+    .rating-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .rating-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 13px 24px;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      background: #f8fafc;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .rating-btn:active, .rating-btn.selected {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      transform: scale(0.98);
+    }
+    .stars-group {
+      font-size: 1.9rem;
+      color: #f59e0b;
+      letter-spacing: 4px;
+      line-height: 1;
+    }
+    .rating-label {
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    /* Distinct colorful font for each rating option */
+    .rating-btn[data-val="1"] .rating-label { color: #dc2626; } /* Red */
+    .rating-btn[data-val="2"] .rating-label { color: #ea580c; } /* Orange */
+    .rating-btn[data-val="3"] .rating-label { color: #0284c7; } /* Sky Blue */
+    .rating-btn[data-val="4"] .rating-label { color: #4f46e5; } /* Indigo */
+    .rating-btn[data-val="5"] .rating-label { color: #059669; } /* Emerald Green */
+    
+    #thankYou { display: none; padding: 60px 40px; }
+    #thankYou h2 { font-size: 2.5rem; color: #059669; margin-bottom: 12px; }
+    #thankYou p { color: #0d9488; }
+    .disabled { pointer-events: none; opacity: 0.7; }
+  </style>
+</head>
+<body>
+
+  <div class="card" id="ratingBox">
+    <div class="school-header">
+      <div class="school-name">KVR ENGLISH MEDIUM HIGH SCHOOL</div>
+      <div class="school-address">KVR GARDENS KURNOOL</div>
+    </div>
+
+    <h1>How was your experience today?</h1>
+    <p>Tap an option below to rate our school</p>
+    
+    <div class="rating-list" id="ratingList">
+      <div class="rating-btn" data-val="1">
+        <span class="stars-group">&#9733;</span>
+        <span class="rating-label">Poor</span>
+      </div>
+      <div class="rating-btn" data-val="2">
+        <span class="stars-group">&#9733;&#9733;</span>
+        <span class="rating-label">Fair</span>
+      </div>
+      <div class="rating-btn" data-val="3">
+        <span class="stars-group">&#9733;&#9733;&#9733;</span>
+        <span class="rating-label">Good</span>
+      </div>
+      <div class="rating-btn" data-val="4">
+        <span class="stars-group">&#9733;&#9733;&#9733;&#9733;</span>
+        <span class="rating-label">Very Good</span>
+      </div>
+      <div class="rating-btn" data-val="5">
+        <span class="stars-group">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
+        <span class="rating-label">Excellent</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="thankYou">
+    <div class="school-header">
+      <div class="school-name">KVR ENGLISH MEDIUM HIGH SCHOOL</div>
+      <div class="school-address">KVR GARDENS KURNOOL</div>
+    </div>
+    <h2>Thank You!</h2>
+    <p>Your feedback has been recorded.</p>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "YOUR_GOOGLE_SCRIPT_URL_HERE";
+    const buttons = document.querySelectorAll('.rating-btn');
+    const ratingList = document.getElementById('ratingList');
+    const ratingBox = document.getElementById('ratingBox');
+    const thankYou = document.getElementById('thankYou');
+
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rating = parseInt(btn.getAttribute('data-val'));
+
+        ratingList.classList.add('disabled');
+        btn.classList.add('selected');
+
+        fetch(SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rating: rating })
+        });
+
+        setTimeout(() => {
+          ratingBox.style.display = 'none';
+          thankYou.style.display = 'block';
+        }, 300);
+
+        setTimeout(() => {
+          btn.classList.remove('selected');
+          ratingList.classList.remove('disabled');
+          thankYou.style.display = 'none';
+          ratingBox.style.display = 'block';
+        }, 3300);
+      });
+    });
+  </script>
+</body>
+</html>
