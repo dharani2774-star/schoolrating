@@ -240,6 +240,14 @@
       background: #dcfce7;
       color: #15803d;
     }
+
+    .camera-hint {
+      width: 100%;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #475569;
+      min-height: 16px;
+    }
   </style>
 </head>
 <body>
@@ -265,8 +273,8 @@
         <p>Continue chesthe YES nokkandi • Haan toh YES par click kar ke rating dein</p>
 
         <div class="yn-group">
-          <button class="yn-btn btn-yes" id="yesBtn">YES</button>
-          <button class="yn-btn btn-no" id="noBtn">NO</button>
+          <button class="yn-btn btn-yes" id="yesBtn" type="button">YES</button>
+          <button class="yn-btn btn-no" id="noBtn" type="button">NO</button>
         </div>
       </div>
 
@@ -320,6 +328,7 @@
         <span>&#9679; CAMERA</span>
         <span id="faceStatus" class="face-status">NO FACE</span>
       </div>
+      <div class="camera-hint" id="cameraHint">Initializing camera...</div>
     </div>
   </div>
 
@@ -327,6 +336,7 @@
 
   <script>
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxk1oHU1ASv2tO7BDI0ylPY6lnIRhe53RY10TJFLyK0BLxeCol9MeMRUAJQkbPOfwk61A/exec";
+    const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
 
     const kioskLayout = document.getElementById("kioskLayout");
     const mainBox = document.getElementById("mainBox");
@@ -340,61 +350,125 @@
     const faceOverlay = document.getElementById("faceOverlay");
     const snapshotCanvas = document.getElementById("snapshotCanvas");
     const faceStatus = document.getElementById("faceStatus");
+    const cameraHint = document.getElementById("cameraHint");
 
     let continueChoice = "";
     let standbyTimer = null;
     let isResetting = false;
+    let aiModelsLoaded = false;
+    let detectionTimer = null;
 
-    async function setupCameraAndAI() {
+    async function loadFaceModelSafely() {
+      if (typeof faceapi === "undefined") {
+        cameraHint.textContent = "Face detector offline; camera mode active.";
+        return false;
+      }
       try {
-        const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
         await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+        aiModelsLoaded = true;
+        return true;
+      } catch (err) {
+        console.warn("Face model load failed, continuing with camera:", err);
+        cameraHint.textContent = "Face model unavailable; kiosk ready.";
+        return false;
+      }
+    }
 
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 640, height: 480 },
+    async function startWebcamStream() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Camera requires HTTPS or localhost.");
+      }
+
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user",
+            width: { ideal: 640 },
+            height: { ideal: 480 }
+          },
           audio: false
         });
+      } catch (preferredErr) {
+        // Fallback if specific resolution/facingMode is unsupported
+        return await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
+      }
+    }
+
+    async function setupCameraAndAI() {
+      cameraHint.textContent = "Requesting camera access...";
+      const modelPromise = loadFaceModelSafely();
+
+      try {
+        const stream = await startWebcamStream();
         webcam.srcObject = stream;
-      } catch (err) {
-        console.error("Camera / AI error:", err);
+        await webcam.play();
+
+        await modelPromise;
         kioskLayout.classList.remove("standby");
-        faceStatus.textContent = "CAM READY";
+        faceStatus.textContent = aiModelsLoaded ? "NO FACE" : "CAM READY";
+        cameraHint.textContent = aiModelsLoaded
+          ? "Stand in front of camera for detection."
+          : "Live camera active.";
+      } catch (err) {
+        console.error("Camera error:", err);
+        kioskLayout.classList.remove("standby");
+        faceStatus.textContent = "CAM BLOCKED";
+        faceStatus.classList.remove("active");
+        cameraHint.textContent = "Allow camera permission in browser settings.";
       }
     }
 
     webcam.addEventListener("play", () => {
-      const displaySize = { width: webcam.clientWidth, height: webcam.clientHeight };
-      faceapi.matchDimensions(faceOverlay, displaySize);
+      if (detectionTimer) clearInterval(detectionTimer);
 
-      setInterval(async () => {
-        if (webcam.paused || webcam.ended) return;
+      const displaySize = {
+        width: webcam.clientWidth || 263,
+        height: webcam.clientHeight || 440
+      };
 
-        const detections = await faceapi.detectAllFaces(
-          webcam,
-          new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })
-        );
+      if (typeof faceapi !== "undefined") {
+        faceapi.matchDimensions(faceOverlay, displaySize);
+      }
 
-        const ctx = faceOverlay.getContext("2d");
-        ctx.clearRect(0, 0, faceOverlay.width, faceOverlay.height);
+      detectionTimer = setInterval(async () => {
+        if (!aiModelsLoaded || typeof faceapi === "undefined") return;
+        if (webcam.paused || webcam.ended || webcam.readyState < 2) return;
 
-        const resized = faceapi.resizeResults(detections, displaySize);
-        faceapi.draw.drawDetections(faceOverlay, resized);
+        try {
+          const detections = await faceapi.detectAllFaces(
+            webcam,
+            new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })
+          );
 
-        if (detections.length > 0) {
-          clearTimeout(standbyTimer);
-          kioskLayout.classList.remove("standby");
-          faceStatus.textContent = `FACE (${detections.length})`;
-          faceStatus.classList.add("active");
-        } else {
-          faceStatus.textContent = "NO FACE";
-          faceStatus.classList.remove("active");
+          const ctx = faceOverlay.getContext("2d");
+          ctx.clearRect(0, 0, faceOverlay.width, faceOverlay.height);
 
-          clearTimeout(standbyTimer);
-          standbyTimer = setTimeout(() => {
-            if (!isResetting) {
-              kioskLayout.classList.add("standby");
-            }
-          }, 3000);
+          const resized = faceapi.resizeResults(detections, displaySize);
+          faceapi.draw.drawDetections(faceOverlay, resized);
+
+          if (detections.length > 0) {
+            clearTimeout(standbyTimer);
+            kioskLayout.classList.remove("standby");
+            faceStatus.textContent = `FACE (${detections.length})`;
+            faceStatus.classList.add("active");
+            cameraHint.textContent = "Face detected — ready for feedback.";
+          } else {
+            faceStatus.textContent = "NO FACE";
+            faceStatus.classList.remove("active");
+            cameraHint.textContent = "Looking for face...";
+
+            clearTimeout(standbyTimer);
+            standbyTimer = setTimeout(() => {
+              if (!isResetting) {
+                kioskLayout.classList.add("standby");
+              }
+            }, 3000);
+          }
+        } catch (err) {
+          console.warn("Detection frame skipped:", err);
         }
       }, 300);
     });
@@ -440,13 +514,13 @@
       fetch(SCRIPT_URL, {
         method: "POST",
         mode: "no-cors",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           continueNextYear: choice,
           rating: ratingVal,
           photo: photoBase64
         })
-      });
+      }).catch(err => console.error("Submit error:", err));
     }
 
     function showThankYouAndReset(selectedBtn = null) {
@@ -465,7 +539,7 @@
       }, 3000);
     }
 
-    setupCameraAndAI();
+    window.addEventListener("DOMContentLoaded", setupCameraAndAI);
   </script>
 </body>
 </html>
