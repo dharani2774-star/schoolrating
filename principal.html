@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Principal Dashboard - KVR English Medium High School</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; padding: 20px; }
+    .login-box { max-width: 380px; margin: 80px auto; background: #fff; padding: 30px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); text-align: center; }
+    .login-box h2 { color: #ef4444; margin-bottom: 6px; }
+    .login-box p { color: #64748b; font-size: 0.9rem; margin-bottom: 20px; }
+    input[type="password"] { width: 100%; padding: 12px; border: 2px solid #cbd5e1; border-radius: 10px; font-size: 1rem; margin-bottom: 14px; }
+    button { width: 100%; padding: 12px; background: #2563eb; color: #fff; border: none; border-radius: 10px; font-size: 1rem; font-weight: 700; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .error { color: #dc2626; font-size: 0.9rem; margin-top: 10px; display: none; }
+    
+    #dashboard { display: none; max-width: 1000px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 20px; border-radius: 16px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 20px; }
+    .stat-card { background: #fff; padding: 20px; border-radius: 14px; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+    .stat-card h3 { font-size: 2rem; margin: 0; color: #2563eb; }
+    .stat-card span { font-size: 0.9rem; color: #64748b; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+    th, td { padding: 12px 15px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #1e293b; color: #fff; }
+    td img { width: 60px; height: 60px; object-fit: cover; border-radius: 8px; }
+    @media print { .no-print { display: none; } body { background: #fff; } }
+  </style>
+</head>
+<body>
+
+  <!-- Login Screen -->
+  <div class="login-box" id="loginBox">
+    <h2>KVR ENGLISH MEDIUM HIGH SCHOOL</h2>
+    <p>Principal Feedback Report Portal</p>
+    <input type="password" id="passwordInput" placeholder="Enter Principal Password" />
+    <button onclick="login()">View Report</button>
+    <div class="error" id="errorMsg">Incorrect password. Please try again.</div>
+  </div>
+
+  <!-- Protected Report Dashboard -->
+  <div id="dashboard">
+    <div class="header">
+      <div>
+        <h2 style="margin:0; color:#ef4444;">KVR ENGLISH MEDIUM HIGH SCHOOL</h2>
+        <small style="color:#64748b;">Parent Continuation & Rating Report</small>
+      </div>
+      <div class="no-print" style="display:flex; gap:10px;">
+        <button onclick="window.print()" style="width:auto; padding:10px 16px; background:#059669;">Print / Save PDF</button>
+        <button onclick="logout()" style="width:auto; padding:10px 16px; background:#64748b;">Logout</button>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card"><h3 id="totalCount">0</h3><span>Total Responses</span></div>
+      <div class="stat-card"><h3 id="yesCount" style="color:#10b981;">0</h3><span>Continuing (YES)</span></div>
+      <div class="stat-card"><h3 id="noCount" style="color:#ef4444;">0</h3><span>Not Continuing (NO)</span></div>
+      <div class="stat-card"><h3 id="avgRating" style="color:#f59e0b;">0.0 ★</h3><span>Average Rating</span></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Date & Time</th>
+          <th>Continue Next Year</th>
+          <th>Rating</th>
+          <th>Parent Photo</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxk1oHU1ASv2tO7BDI0ylPY6lnIRhe53RY10TJFLyK0BLxeCol9MeMRUAJQkbPOfwk61A/exec";
+
+    async function login() {
+      const pwd = document.getElementById("passwordInput").value;
+      const errorMsg = document.getElementById("errorMsg");
+      errorMsg.style.display = "none";
+
+      try {
+        const res = await fetch(`${SCRIPT_URL}?password=${encodeURIComponent(pwd)}`);
+        const result = await res.json();
+
+        if (!result.success) {
+          errorMsg.style.display = "block";
+          return;
+        }
+
+        sessionStorage.setItem("principalPwd", pwd);
+        renderDashboard(result.data);
+      } catch (err) {
+        errorMsg.textContent = "Connection error. Check Apps Script deployment.";
+        errorMsg.style.display = "block";
+      }
+    }
+
+    function renderDashboard(rows) {
+      document.getElementById("loginBox").style.display = "none";
+      document.getElementById("dashboard").style.display = "block";
+
+      let yes = 0, no = 0, ratingSum = 0, ratedCount = 0;
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = "";
+
+      rows.slice().reverse().forEach(row => {
+        if (row.choice === "Yes") yes++;
+        if (row.choice === "No") no++;
+        if (row.rating > 0) { ratingSum += Number(row.rating); ratedCount++; }
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${new Date(row.timestamp).toLocaleString()}</td>
+          <td style="font-weight:700; color:${row.choice === 'Yes' ? '#10b981' : '#ef4444'}">${row.choice}</td>
+          <td>${row.rating > 0 ? '★'.repeat(row.rating) + ' (' + row.rating + '/5)' : '—'}</td>
+          <td>${row.photo ? `<img src="${row.photo}" alt="Parent" />` : 'No photo'}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById("totalCount").textContent = rows.length;
+      document.getElementById("yesCount").textContent = yes;
+      document.getElementById("noCount").textContent = no;
+      document.getElementById("avgRating").textContent = ratedCount ? (ratingSum / ratedCount).toFixed(1) + " ★" : "0.0 ★";
+    }
+
+    function logout() {
+      sessionStorage.removeItem("principalPwd");
+      location.reload();
+    }
+  </script>
+</body>
+</html>
