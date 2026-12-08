@@ -389,7 +389,6 @@
           audio: false
         });
       } catch (preferredErr) {
-        // Fallback if specific resolution/facingMode is unsupported
         return await navigator.mediaDevices.getUserMedia({
           video: true,
           audio: false
@@ -475,11 +474,13 @@
 
     function capturePhotoBase64() {
       if (!webcam.videoWidth || !webcam.videoHeight) return "";
-      snapshotCanvas.width = webcam.videoWidth;
-      snapshotCanvas.height = webcam.videoHeight;
+      const targetWidth = 640;
+      const scale = Math.min(1, targetWidth / webcam.videoWidth);
+      snapshotCanvas.width = Math.round(webcam.videoWidth * scale);
+      snapshotCanvas.height = Math.round(webcam.videoHeight * scale);
       const ctx = snapshotCanvas.getContext("2d");
       ctx.drawImage(webcam, 0, 0, snapshotCanvas.width, snapshotCanvas.height);
-      return snapshotCanvas.toDataURL("image/png");
+      return snapshotCanvas.toDataURL("image/jpeg", 0.85);
     }
 
     document.getElementById("yesBtn").addEventListener("click", () => {
@@ -516,6 +517,7 @@
         mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
+          choice: choice,
           continueNextYear: choice,
           rating: ratingVal,
           photo: photoBase64
