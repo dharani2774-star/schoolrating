@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>KVR English Medium High School - Feedback Kiosk</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: linear-gradient(135deg, #f0f4f8, #d9e2ec);
+      text-align: center;
+      user-select: none;
+      padding: 15px;
+      color: #2563eb;
+    }
+
+    .kiosk-layout {
+      display: flex;
+      gap: 24px;
+      align-items: stretch;
+      justify-content: center;
+      max-width: 1020px;
+      width: 100%;
+      flex-wrap: wrap;
+    }
+
+    .kiosk-layout.standby .card {
+      opacity: 0.35;
+      filter: grayscale(65%);
+      pointer-events: none;
+    }
+
+    .card {
+      background: #ffffff;
+      padding: 25px 30px;
+      border-radius: 24px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+      max-width: 650px;
+      width: 100%;
+      transition: opacity 0.3s ease, filter 0.3s ease;
+    }
+
+    .standby-notice {
+      display: none;
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 9px 14px;
+      border-radius: 12px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+    }
+
+    .kiosk-layout.standby .standby-notice {
+      display: block;
+    }
+
+    .school-header {
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid #fee2e2;
+    }
+
+    .school-name {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: #ef4444;
+      letter-spacing: 0.5px;
+      line-height: 1.25;
+    }
+
+    .school-address {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #f87171;
+      margin-top: 4px;
+    }
+
+    .video-container {
+      width: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 20px;
+      background: #000;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+    }
+
+    video#schoolVideo {
+      width: 100%;
+      max-height: 290px;
+      display: block;
+      object-fit: cover;
+    }
+
+    h1 { font-size: 1.3rem; color: #1d4ed8; margin-bottom: 6px; line-height: 1.35; }
+    p { font-size: 0.98rem; color: #7c3aed; margin-bottom: 18px; font-weight: 600; }
+
+    .yn-group {
+      display: flex;
+      gap: 15px;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+
+    .yn-btn {
+      flex: 1;
+      padding: 15px 20px;
+      font-size: 1.2rem;
+      font-weight: 800;
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .yn-btn:active { transform: scale(0.96); }
+
+    .btn-yes {
+      background: #10b981;
+      color: white;
+      box-shadow: 0 6px 15px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-no {
+      background: #ef4444;
+      color: white;
+      box-shadow: 0 6px 15px rgba(239, 68, 68, 0.3);
+    }
+
+    #ratingSection {
+      display: none;
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .rating-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .rating-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      background: #f8fafc;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .rating-btn:active, .rating-btn.selected {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      transform: scale(0.98);
+    }
+
+    .stars-group {
+      font-size: 1.7rem;
+      color: #f59e0b;
+      letter-spacing: 3px;
+      line-height: 1;
+    }
+
+    .rating-label { font-size: 1.05rem; font-weight: 700; }
+
+    .rating-btn[data-val="1"] .rating-label { color: #dc2626; }
+    .rating-btn[data-val="2"] .rating-label { color: #ea580c; }
+    .rating-btn[data-val="3"] .rating-label { color: #0284c7; }
+    .rating-btn[data-val="4"] .rating-label { color: #4f46e5; }
+    .rating-btn[data-val="5"] .rating-label { color: #059669; }
+
+    #thankYou { display: none; padding: 50px 30px; }
+    #thankYou h2 { font-size: 2.3rem; color: #059669; margin-bottom: 12px; }
+    #thankYou p { color: #0d9488; }
+    .disabled { pointer-events: none; opacity: 0.7; }
+
+    .camera-card {
+      background: #ffffff;
+      padding: 16px;
+      border-radius: 24px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+      width: 295px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .camera-frame {
+      position: relative;
+      width: 100%;
+      height: 440px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #0f172a;
+    }
+
+    video#webcam, canvas#faceOverlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    .camera-meta {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #334155;
+    }
+
+    .face-status {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    .face-status.active {
+      background: #dcfce7;
+      color: #15803d;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="kiosk-layout standby" id="kioskLayout">
+    <div class="card" id="mainBox">
+      <div class="standby-notice">
+        Please stand in front of the camera — screen activates when a face is detected
+      </div>
+
+      <div class="school-header">
+        <div class="school-name">KVR ENGLISH MEDIUM HIGH SCHOOL</div>
+        <div class="school-address">KVR GARDENS KURNOOL</div>
+      </div>
+
+      <!-- Step 1: Direct Video & Yes/No Question -->
+      <div id="questionSection">
+        <div class="video-container">
+          <video id="schoolVideo" src="school-video.mp4.mp4" controls autoplay muted playsinline loop preload="metadata"></video>
+        </div>
+
+        <h1>Mee babu ni or mee papani next year kuda continue chestara?<br>Kya aap agle saal bhi apne bachche ko continue karenge?</h1>
+        <p>Continue chesthe YES nokkandi • Haan toh YES par click kar ke rating dein</p>
+
+        <div class="yn-group">
+          <button class="yn-btn btn-yes" id="yesBtn">YES</button>
+          <button class="yn-btn btn-no" id="noBtn">NO</button>
+        </div>
+      </div>
+
+      <!-- Step 2: Star Rating -->
+      <div id="ratingSection">
+        <h1>Thank you for choosing us!</h1>
+        <p>Tap an option below to rate our school</p>
+
+        <div class="rating-list" id="ratingList">
+          <div class="rating-btn" data-val="1">
+            <span class="stars-group">&#9733;</span>
+            <span class="rating-label">Poor</span>
+          </div>
+          <div class="rating-btn" data-val="2">
+            <span class="stars-group">&#9733;&#9733;</span>
+            <span class="rating-label">Fair</span>
+          </div>
+          <div class="rating-btn" data-val="3">
+            <span class="stars-group">&#9733;&#9733;&#9733;</span>
+            <span class="rating-label">Good</span>
+          </div>
+          <div class="rating-btn" data-val="4">
+            <span class="stars-group">&#9733;&#9733;&#9733;&#9733;</span>
+            <span class="rating-label">Very Good</span>
+          </div>
+          <div class="rating-btn" data-val="5">
+            <span class="stars-group">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
+            <span class="rating-label">Excellent</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Thank You Screen -->
+    <div class="card" id="thankYou">
+      <div class="school-header">
+        <div class="school-name">KVR ENGLISH MEDIUM HIGH SCHOOL</div>
+        <div class="school-address">KVR GARDENS KURNOOL</div>
+      </div>
+      <h2>Thank You!</h2>
+      <p>Your feedback has been recorded.</p>
+    </div>
+
+    <!-- Right Side Camera & Face Detection -->
+    <div class="camera-card">
+      <div class="camera-frame">
+        <video id="webcam" autoplay muted playsinline></video>
+        <canvas id="faceOverlay"></canvas>
+      </div>
+      <div class="camera-meta">
+        <span>&#9679; CAMERA</span>
+        <span id="faceStatus" class="face-status">NO FACE</span>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="snapshotCanvas" style="display: none;"></canvas>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxn3WWl7WPrmCTblrmCEigPlkLm95KpxI6jVpSBLrJQbxl8UP8n20wAjyp4Y_u5fbq93Q/exec";
+
+    const kioskLayout = document.getElementById("kioskLayout");
+    const mainBox = document.getElementById("mainBox");
+    const questionSection = document.getElementById("questionSection");
+    const ratingSection = document.getElementById("ratingSection");
+    const thankYou = document.getElementById("thankYou");
+    const ratingList = document.getElementById("ratingList");
+    const buttons = document.querySelectorAll(".rating-btn");
+
+    const webcam = document.getElementById("webcam");
+    const faceOverlay = document.getElementById("faceOverlay");
+    const snapshotCanvas = document.getElementById("snapshotCanvas");
+    const faceStatus = document.getElementById("faceStatus");
+
+    let continueChoice = "";
+    let standbyTimer = null;
+    let isResetting = false;
+
+    async function setupCameraAndAI() {
+      try {
+        const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
+        await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 640, height: 480 },
+          audio: false
+        });
+        webcam.srcObject = stream;
+      } catch (err) {
+        console.error("Camera / AI error:", err);
+        kioskLayout.classList.remove("standby");
+        faceStatus.textContent = "CAM READY";
+      }
+    }
+
+    webcam.addEventListener("play", () => {
+      const displaySize = { width: webcam.clientWidth, height: webcam.clientHeight };
+      faceapi.matchDimensions(faceOverlay, displaySize);
+
+      setInterval(async () => {
+        if (webcam.paused || webcam.ended) return;
+
+        const detections = await faceapi.detectAllFaces(
+          webcam,
+          new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })
+        );
+
+        const ctx = faceOverlay.getContext("2d");
+        ctx.clearRect(0, 0, faceOverlay.width, faceOverlay.height);
+
+        const resized = faceapi.resizeResults(detections, displaySize);
+        faceapi.draw.drawDetections(faceOverlay, resized);
+
+        if (detections.length > 0) {
+          clearTimeout(standbyTimer);
+          kioskLayout.classList.remove("standby");
+          faceStatus.textContent = `FACE (${detections.length})`;
+          faceStatus.classList.add("active");
+        } else {
+          faceStatus.textContent = "NO FACE";
+          faceStatus.classList.remove("active");
+
+          clearTimeout(standbyTimer);
+          standbyTimer = setTimeout(() => {
+            if (!isResetting) {
+              kioskLayout.classList.add("standby");
+            }
+          }, 3000);
+        }
+      }, 300);
+    });
+
+    function capturePhotoBase64() {
+      if (!webcam.videoWidth || !webcam.videoHeight) return "";
+      snapshotCanvas.width = webcam.videoWidth;
+      snapshotCanvas.height = webcam.videoHeight;
+      const ctx = snapshotCanvas.getContext("2d");
+      ctx.drawImage(webcam, 0, 0, snapshotCanvas.width, snapshotCanvas.height);
+      return snapshotCanvas.toDataURL("image/png");
+    }
+
+    document.getElementById("yesBtn").addEventListener("click", () => {
+      continueChoice = "Yes";
+      questionSection.style.display = "none";
+      ratingSection.style.display = "block";
+    });
+
+    document.getElementById("noBtn").addEventListener("click", () => {
+      continueChoice = "No";
+      const photo = capturePhotoBase64();
+      sendData("No", 0, photo);
+      showThankYouAndReset();
+    });
+
+    buttons.forEach(btn => {
+      btn.addEventListener("click", () => {
+        const rating = parseInt(btn.getAttribute("data-val"), 10);
+        const photo = capturePhotoBase64();
+        ratingList.classList.add("disabled");
+        btn.classList.add("selected");
+
+        sendData(continueChoice, rating, photo);
+
+        setTimeout(() => {
+          showThankYouAndReset(btn);
+        }, 300);
+      });
+    });
+
+    function sendData(choice, ratingVal, photoBase64) {
+      fetch(SCRIPT_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          continueNextYear: choice,
+          rating: ratingVal,
+          photo: photoBase64
+        })
+      });
+    }
+
+    function showThankYouAndReset(selectedBtn = null) {
+      isResetting = true;
+      mainBox.style.display = "none";
+      thankYou.style.display = "block";
+
+      setTimeout(() => {
+        if (selectedBtn) selectedBtn.classList.remove("selected");
+        ratingList.classList.remove("disabled");
+        thankYou.style.display = "none";
+        ratingSection.style.display = "none";
+        questionSection.style.display = "block";
+        mainBox.style.display = "block";
+        isResetting = false;
+      }, 3000);
+    }
+
+    setupCameraAndAI();
+  </script>
+</body>
+</html>
